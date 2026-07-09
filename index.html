@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>提示词工坊</title>
+<style>
+  :root{
+    --ink:#121419;
+    --panel:#1B1E25;
+    --panel2:#22262F;
+    --line:#2E333E;
+    --paper:#E6E1D6;
+    --muted:#8B8FA0;
+    --water:#7FB5AD;
+    --water-dim:rgba(127,181,173,.14);
+    --vermilion:#C75A45;
+    --verm-dim:rgba(199,90,69,.16);
+    --moss:#8CAB63;
+    --moss-dim:rgba(140,171,99,.16);
+    --blue:#6E93C4;
+    --radius:10px;
+    --serif:"Songti SC","STSong","Noto Serif SC","SimSun",serif;
+    --sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"PingFang SC",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--ink);color:var(--paper);font-family:var(--sans);font-size:14px;line-height:1.6}
+  button{font-family:var(--sans);cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--paper);border-radius:7px;padding:6px 12px;font-size:13px;transition:border-color .15s,background .15s}
+  button:hover{border-color:var(--water)}
+  button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--water);outline-offset:1px}
+  button.primary{background:var(--water);border-color:var(--water);color:#10201D;font-weight:600}
+  button.primary:hover{background:#93C6BE}
+  button.danger:hover{border-color:var(--vermilion);color:var(--vermilion)}
+  button.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  button.ghost:hover{color:var(--paper);border-color:var(--line)}
+  input[type=text],textarea,select{background:var(--ink);border:1px solid var(--line);color:var(--paper);border-radius:7px;padding:7px 10px;font-size:13px;width:100%}
+  textarea{font-family:var(--mono);resize:vertical;line-height:1.7}
+  select{width:auto}
+
+  /* ── 布局 ── */
+  #app{display:flex;flex-direction:column;height:100vh}
+  header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  header h1{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:2px;white-space:nowrap}
+  header h1 .drop{color:var(--water)}
+  header .sub{color:var(--muted);font-size:12px;letter-spacing:1px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+  #search{flex:1;min-width:140px;max-width:300px}
+  #dirtyDot{width:8px;height:8px;border-radius:50%;background:var(--vermilion);display:none;flex:none;margin-left:4px}
+  #dirtyDot.on{display:inline-block}
+  .spacer{flex:1}
+
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+  .seg button{border:none;border-radius:0;background:transparent;padding:6px 13px;color:var(--muted)}
+  .seg button:hover{color:var(--paper)}
+  .seg button.on{background:var(--water);color:#10201D;font-weight:600}
+
+  main{display:flex;flex:1;overflow:hidden}
+  #sidebar{width:250px;flex:none;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+  #sidebar .side-top{padding:12px;border-bottom:1px solid var(--line)}
+  #statusFilter{width:100%;margin-top:8px}
+  #entryList{flex:1;overflow-y:auto;padding:6px}
+  .entry-item{padding:9px 11px;border-radius:8px;cursor:pointer;border:1px solid transparent;margin-bottom:3px}
+  .entry-item:hover{background:var(--panel2)}
+  .entry-item.active{background:var(--panel2);border-color:var(--water)}
+  .entry-item.dragover{border-color:var(--water)}
+  .entry-item .eid{font-family:var(--mono);font-size:13px;font-weight:600}
+  .entry-item .emeta{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  #content{flex:1;overflow-y:auto;padding:20px 26px 80px}
+
+  /* ── 状态徽章 ── */
+  .chip{display:inline-block;font-size:11px;padding:2px 9px;border-radius:20px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+
+  /* ── 条目头部 ── */
+  .entry-head{display:flex;align-items:baseline;gap:14px;margin-bottom:6px;flex-wrap:wrap}
+  .entry-head input.title{font-family:var(--serif);font-size:22px;font-weight:700;letter-spacing:1px;background:transparent;border:1px solid transparent;padding:2px 6px;max-width:380px}
+  .entry-head input.title:hover,.entry-head input.title:focus{border-color:var(--line);background:var(--ink)}
+  .entry-note{margin-bottom:10px}
+  .entry-note input{background:transparent;border-color:transparent;color:var(--muted);font-size:13px;padding-left:6px}
+  .entry-note input:hover,.entry-note input:focus{border-color:var(--line);background:var(--ink)}
+  .entry-note:last-of-type{margin-bottom:18px}
+
+  /* ── 对比面板（批注式） ── */
+  #diffPanel{border:1px solid var(--water);border-radius:var(--radius);background:var(--panel);margin-bottom:20px;overflow:hidden}
+  #diffPanel .dp-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--water-dim)}
+  #diffPanel .dp-head b{font-family:var(--serif);letter-spacing:2px}
+  #diffPanel .dp-body{padding:14px 16px}
+  .diff-sec{margin-bottom:14px}
+  .diff-sec:last-child{margin-bottom:0}
+  .dlabel{font-size:11px;letter-spacing:2px;color:var(--muted);margin-bottom:5px}
+  .diff-out{font-family:var(--mono);font-size:13.5px;line-height:2;background:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px 14px;white-space:pre-wrap;word-break:break-word}
+  .diff-out del{background:var(--verm-dim);color:var(--vermilion);text-decoration:line-through;text-decoration-thickness:1.5px;border-radius:3px;padding:0 1px}
+  .diff-out ins{background:var(--moss-dim);color:var(--moss);text-decoration:none;border-bottom:2px solid var(--moss);border-radius:3px;padding:0 1px}
+  .diff-legend{font-size:11.5px;color:var(--muted)}
+  .diff-legend del,.diff-legend ins{font-family:var(--mono)}
+  .diff-legend del{background:var(--verm-dim);color:var(--vermilion)}
+  .diff-legend ins{background:var(--moss-dim);color:var(--moss);text-decoration:none;border-bottom:2px solid var(--moss)}
+  .diff-same{color:var(--muted);text-align:center;padding:4px;font-size:12.5px}
+
+  /* ── 版本：折叠行 ── */
+  .vrow{display:flex;align-items:center;gap:10px;padding:9px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);margin-bottom:8px;cursor:pointer;flex-wrap:wrap}
+  .vrow:hover{border-color:var(--water)}
+  .vrow.compare-on{border-color:var(--water)}
+  .vrow .vlog{color:var(--muted);font-size:12.5px;flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vrow img.mini{width:28px;height:28px;border-radius:5px;object-fit:cover;border:1px solid var(--line);cursor:zoom-in;flex:none}
+
+  /* ── 版本：展开卡 ── */
+  .vcard{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);margin-bottom:16px}
+  .vcard.compare-on{border-color:var(--water)}
+  .vcard.dropping{border-color:var(--moss);background:var(--moss-dim)}
+  .vhead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .vhead .vnum,.vrow .vnum{font-family:var(--serif);font-size:16px;font-weight:700;color:var(--water);letter-spacing:1px}
+  .vhead .vdate,.vrow .vdate{font-size:11.5px;color:var(--muted)}
+  label.cmp{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none;white-space:nowrap}
+  .vbody{padding:14px}
+  .field{margin-bottom:12px}
+  .field:last-child{margin-bottom:0}
+  .field .flabel{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:2px;color:var(--muted);margin-bottom:5px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:900px){.row2{grid-template-columns:1fr}}
+
+  /* ── 图片区 ── */
+  .imgrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .thumb{position:relative;width:110px;height:110px;border-radius:8px;overflow:hidden;border:1px solid var(--line);flex:none}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+  .thumb .rm{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.65);border:none;color:#fff;font-size:13px;line-height:1;padding:0}
+  .imgadd{width:110px;height:110px;border:1.5px dashed var(--line);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:11.5px;cursor:pointer;text-align:center;padding:6px;background:transparent}
+  .imgadd:hover{border-color:var(--water);color:var(--water)}
+
+  /* ── 看板 ── */
+  .kb-hint{color:var(--muted);font-size:12px;margin-bottom:10px}
+  #kanban{display:flex;gap:14px;align-items:flex-start;overflow-x:auto;padding:4px 2px 20px}
+  .kb-col{min-width:232px;width:232px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+  .kb-col.dropping{border-color:var(--water);background:var(--water-dim)}
+  .kb-head{padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;align-items:center}
+  .kb-count{color:var(--muted);font-size:11.5px}
+  .kb-cards{padding:8px;min-height:70px;display:flex;flex-direction:column;gap:8px}
+  .kb-card{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:9px 10px;cursor:grab}
+  .kb-card:hover{border-color:var(--water)}
+  .kb-card img{width:100%;height:92px;object-fit:cover;border-radius:6px;margin-top:6px;display:block;pointer-events:none}
+  .kb-card .kc-title{font-family:var(--mono);font-size:12.5px;font-weight:600}
+  .kb-card .kc-meta{font-size:11px;color:var(--muted);margin-top:3px}
+
+  /* ── 画廊 ── */
+  #gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:12px}
+  .g-card{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel);cursor:pointer}
+  .g-card:hover{border-color:var(--water)}
+  .g-card img{width:100%;height:150px;object-fit:cover;display:block}
+  .g-card .g-meta{padding:7px 9px;font-size:11.5px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-family:var(--mono)}
+
+  /* ── 弹窗 ── */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+  .overlay.open{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:12px;width:min(860px,100%);max-height:92vh;overflow-y:auto;padding:20px}
+  .modal h2{font-family:var(--serif);font-size:17px;letter-spacing:2px;margin-bottom:12px}
+  .modal .mrow{margin-bottom:12px}
+  .modal .mfoot{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+  .modal .mnote{color:var(--muted);font-size:12.5px;margin-bottom:12px}
+  #lightbox img{max-width:100%;max-height:86vh;border-radius:8px;display:block}
+  .st-row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+  .st-row input[type=text]{flex:1}
+  .mdivider{border-top:1px solid var(--line);margin:16px 0 12px;padding-top:12px}
+
+  /* ── 空状态 ── */
+  .empty{color:var(--muted);text-align:center;padding:70px 20px}
+  .empty .zi{font-family:var(--serif);font-size:34px;letter-spacing:8px;color:var(--water);opacity:.55;margin-bottom:14px}
+  .empty p{max-width:460px;margin:0 auto 8px}
+
+  /* ── 搜索结果高亮 ── */
+  mark{background:var(--water-dim);color:var(--water);border-radius:3px;padding:0 2px}
+  .search-hit{font-size:12px;color:var(--muted);font-family:var(--mono);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--water);color:var(--paper);padding:9px 20px;border-radius:24px;font-size:13px;z-index:99;opacity:0;transition:opacity .25s;pointer-events:none;display:flex;align-items:center;gap:4px}
+  .toast.show{opacity:1;pointer-events:auto}
+  .toast button{padding:2px 10px;font-size:12px;border-color:var(--water);color:var(--water);background:transparent;margin-left:8px}
+
+  @media(max-width:760px){
+    #sidebar{width:170px}
+    #content{padding:14px 12px 60px}
+    header{gap:8px;padding:10px 12px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>提示<span class="drop">词</span>工坊</h1>
+    <span class="sub" id="projLabel">未设置项目</span>
+    <input type="text" id="search" placeholder="搜索标题 / 提示词 / 参数 / 标签…">
+    <div class="seg" id="viewSeg" role="tablist" aria-label="视图切换">
+      <button data-view="list" class="on">列表</button>
+      <button data-view="kanban">看板</button>
+      <button data-view="gallery">画廊</button>
+    </div>
+    <div class="spacer"></div>
+    <button id="btnQuickDiff">快速对比</button>
+    <button id="btnStyle">风格块</button>
+    <button id="btnSettings">设置</button>
+    <button id="btnOpen">打开库</button>
+    <button id="btnSave" class="primary" title="Ctrl+S">保存<span id="dirtyDot" title="有未保存到文件的更改"></span></button>
+  </header>
+
+  <main>
+    <aside id="sidebar">
+      <div class="side-top">
+        <button class="primary" style="width:100%" id="btnNewEntry">＋ 新建条目</button>
+        <select id="statusFilter" aria-label="按状态筛选"></select>
+      </div>
+      <div id="entryList"></div>
+    </aside>
+    <section id="content"></section>
+  </main>
+</div>
+
+<!-- 快速对比弹窗 -->
+<div class="overlay" id="quickDiffOverlay">
+  <div class="modal">
+    <h2>快速对比</h2>
+    <p class="mnote">粘贴任意两段提示词，无需先建条目。<span class="diff-legend">　<del>朱笔删</del>　<ins>墨笔增</ins></span></p>
+    <div class="mrow"><div class="dlabel">版本 A（旧）</div><textarea id="qdA" rows="5" placeholder="旧版提示词…"></textarea></div>
+    <div class="mrow"><div class="dlabel">版本 B（新）</div><textarea id="qdB" rows="5" placeholder="新版提示词…"></textarea></div>
+    <div class="mfoot"><button id="qdClose">关闭</button><button class="primary" id="qdRun">对比</button></div>
+    <div id="qdOut" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<!-- 风格块设置 -->
+<div class="overlay" id="styleOverlay">
+  <div class="modal">
+    <h2>锁定风格块（常量区）</h2>
+    <p class="mnote">全片统一的风格描述存在这里。版本卡上勾选「风格块」后，点「复制中 / 复制英」会自动把风格块拼接在正文之后——正文里只写变量区即可，这样版本对比时不会被风格块的文字干扰。</p>
+    <div class="mrow"><div class="dlabel">中文风格块</div><textarea id="styleCN" rows="4" placeholder="例：电影级 CG 渲染，写实光影，胶片颗粒…"></textarea></div>
+    <div class="mrow"><div class="dlabel">英文风格块</div><textarea id="styleEN" rows="4" placeholder="e.g. cinematic CG render, realistic lighting, film grain…"></textarea></div>
+    <div class="mfoot"><button class="primary" id="styleSave">保存</button></div>
+  </div>
+</div>
+
+<!-- 项目设置 -->
+<div class="overlay" id="settingsOverlay">
+  <div class="modal">
+    <h2>项目设置</h2>
+    <p class="mnote">一份库文件对应一个项目。换项目就换一份 JSON 库文件（「打开库」载入），互不干扰。</p>
+    <div class="mrow"><div class="dlabel">项目名称</div><input type="text" id="setName" placeholder="例：止水"></div>
+    <div class="mrow"><div class="dlabel">副标题（可选）</div><input type="text" id="setSub" placeholder="例：AI 短片 · 提示词库"></div>
+    <div class="mrow"><div class="dlabel">条目编号前缀（新建条目时自动带出，可选）</div><input type="text" id="setPrefix" placeholder="例：ZS_"></div>
+    <div class="mrow">
+      <div class="dlabel">状态流（看板按此分列，可增删改名）</div>
+      <div id="stRows"></div>
+      <button id="stAdd">＋ 添加状态</button>
+    </div>
+    <div class="mdivider">
+      <div class="dlabel">库文件</div>
+      <button id="btnExportCopy">导出副本（下载）</button>
+      <button id="btnReset" class="danger" style="margin-left:8px">清空库（新建空库）</button>
+    </div>
+    <div class="mfoot"><button id="setCancel">取消</button><button class="primary" id="setSave">保存设置</button></div>
+  </div>
+</div>
+
+<!-- 图片放大 -->
+<div class="overlay" id="lightbox"><img src="" alt="预览大图"></div>
+
+<input type="file" id="fileImport" accept=".json" style="display:none">
+<input type="file" id="fileImg" accept="image/*" multiple style="display:none">
+<div class="toast" id="toast"><span id="toastMsg"></span><button id="toastBtn" style="display:none">撤销</button></div>
+
+<script>
+"use strict";
+/* ================= 常量与数据 ================= */
+const PALETTE = {muted:"#8B8FA0", blue:"#6E93C4", vermilion:"#C75A45", moss:"#8CAB63", water:"#7FB5AD", gold:"#C9A227"};
+const PALETTE_NAMES = {muted:"灰", blue:"蓝", vermilion:"朱", moss:"苔", water:"水", gold:"金"};
+const DEFAULT_STATUSES = [
+  {id:"draft", name:"草稿",   color:"muted"},
+  {id:"todo",  name:"待生成", color:"blue"},
+  {id:"fail",  name:"翻车",   color:"vermilion"},
+  {id:"pass",  name:"过审",   color:"moss"}
+];
+const V1_STATUS_MAP = {"草稿":"draft","待生成":"todo","翻车":"fail","过审":"pass"};
+
+function freshState(){
+  return {
+    meta: {app:"prompt-workshop", version:2},
+    project: {name:"", subtitle:"", prefix:""},
+    statuses: DEFAULT_STATUSES.map(s => ({...s})),
+    styleBlockCN: "",
+    styleBlockEN: "",
+    entries: []   // {id,title,note,tags:[],versions:[{v,cn,en,params,log,status,useStyle,images:[],date}]}
+  };
+}
+let state = freshState();
+let activeEntryId = null;
+let compareSel = [];          // 最多两个，格式 "entryId|verIdx"
+let expandedVers = new Set(); // 展开的版本卡，格式同上
+let pendingImgTarget = null;  // {entryId, verIdx}
+let dirty = false;
+let searchTerm = "";
+let statusFilter = "all";
+let view = "list";            // list | kanban | gallery
+let fileHandle = null;        // File System Access API 句柄
+
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const esc = s => (s||"").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
+
+const getEntry = id => state.entries.find(e => e.id === id);
+const stById = id => state.statuses.find(s => s.id === id) || state.statuses[0];
+const stColor = st => PALETTE[st.color] || PALETTE.muted;
+const chipHTML = st => `<span class="chip" style="border-color:${stColor(st)};color:${stColor(st)}">${esc(st.name)}</span>`;
+const latestVer = e => e.versions.length ? e.versions[e.versions.length-1] : null;
+const latestStatusId = e => { const v = latestVer(e); return v ? v.status : state.statuses[0].id; };
+
+/* ================= 本地自动暂存（IndexedDB，退化到 localStorage） ================= */
+const STORE_KEY = "prompt-workshop-autosave";
+function idbOpen(){
+  return new Promise((res, rej) => {
+    if(!window.indexedDB) return rej(new Error("no idb"));
+    const q = indexedDB.open("prompt-workshop", 1);
+    q.onupgradeneeded = () => q.result.createObjectStore("kv");
+    q.onsuccess = () => res(q.result);
+    q.onerror = () => rej(q.error);
+  });
+}
+async function storagePut(val){
+  try{
+    const db = await idbOpen();
+    await new Promise((res, rej) => {
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").put(val, STORE_KEY);
+      tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+    });
+    return;
+  }catch(e){ /* 退化到 localStorage */ }
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(val)); }catch(e){ /* 存储不可用，静默 */ }
+}
+async function storageGet(){
+  try{
+    const db = await idbOpen();
+    const v = await new Promise((res, rej) => {
+      const tx = db.transaction("kv");
+      const rq = tx.objectStore("kv").get(STORE_KEY);
+      rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
+    });
+    if(v) return v;
+  }catch(e){ /* 退化 */ }
+  try{ const s = localStorage.getItem(STORE_KEY); if(s) return JSON.parse(s); }catch(e){}
+  return null;
+}
+async function storageClear(){
+  try{
+    const db = await idbOpen();
+    await new Promise((res, rej) => {
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").delete(STORE_KEY);
+      tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+    });
+  }catch(e){}
+  try{ localStorage.removeItem(STORE_KEY); }catch(e){}
+}
+let autosaveTimer = null;
+function scheduleAutosave(){
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => {
+    storagePut({json: JSON.stringify(state), ts: Date.now(), dirty}).catch(()=>{});
+  }, 600);
+}
+
+function markDirty(){ dirty = true; $("#dirtyDot").classList.add("on"); scheduleAutosave(); }
+function clearDirty(){ dirty = false; $("#dirtyDot").classList.remove("on"); scheduleAutosave(); }
+window.addEventListener("beforeunload", e => { if(dirty){ e.preventDefault(); e.returnValue = ""; } });
+
+/* ================= 提示条（支持撤销按钮） ================= */
+let toastTimer = null;
+function toastUndo(msg, undoFn){
+  const t = $("#toast"), b = $("#toastBtn");
+  $("#toastMsg").textContent = msg;
+  if(undoFn){
+    b.style.display = "inline-block";
+    b.onclick = () => { t.classList.remove("show"); undoFn(); };
+  } else {
+    b.style.display = "none"; b.onclick = null;
+  }
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), undoFn ? 6000 : 1800);
+}
+function toast(msg){ toastUndo(msg, null); }
+
+/* ================= 差异算法（词级 LCS，中英混合） ================= */
+function tokenize(str){
+  // CJK 逐字、拉丁词整体、其余符号单独、空白保留
+  return str.match(/(\s+|[\u4e00-\u9fff\u3400-\u4dbf]|[A-Za-z0-9_'-]+|[^\s])/g) || [];
+}
+function diffTokens(a, b){
+  const A = tokenize(a), B = tokenize(b);
+  const n = A.length, m = B.length;
+  if(n*m > 4000000){ // 极长文本退化为整段对比，避免卡死
+    return a === b ? [["=", a]] : [["-", a], ["+", b]];
+  }
+  const dp = Array.from({length:n+1}, () => new Int32Array(m+1));
+  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--)
+    dp[i][j] = A[i]===B[j] ? dp[i+1][j+1]+1 : Math.max(dp[i+1][j], dp[i][j+1]);
+  const ops = [];
+  let i=0,j=0;
+  while(i<n && j<m){
+    if(A[i]===B[j]){ ops.push(["=",A[i]]); i++; j++; }
+    else if(dp[i+1][j] >= dp[i][j+1]){ ops.push(["-",A[i]]); i++; }
+    else { ops.push(["+",B[j]]); j++; }
+  }
+  while(i<n) ops.push(["-",A[i++]]);
+  while(j<m) ops.push(["+",B[j++]]);
+  // 合并相邻同类
+  const merged = [];
+  for(const [op,tok] of ops){
+    if(merged.length && merged[merged.length-1][0]===op) merged[merged.length-1][1]+=tok;
+    else merged.push([op,tok]);
+  }
+  return merged;
+}
+function renderDiffHTML(a, b){
+  if((a||"").trim()==="" && (b||"").trim()==="") return '<div class="diff-same">（两版均为空）</div>';
+  const ops = diffTokens(a||"", b||"");
+  if(ops.every(o=>o[0]==="=")) return '<div class="diff-same">两版完全一致</div>';
+  let html = '<div class="diff-out">';
+  for(const [op,tok] of ops){
+    if(op==="=") html += esc(tok);
+    else if(op==="-") html += "<del>"+esc(tok)+"</del>";
+    else html += "<ins>"+esc(tok)+"</ins>";
+  }
+  return html + "</div>";
+}
+
+/* ================= 库文件规范化（兼容 v1 旧库） ================= */
+function normalizeLibrary(data){
+  if(!data || typeof data !== "object" || !Array.isArray(data.entries)) throw new Error("缺少 entries 字段");
+  const isV1 = !Array.isArray(data.statuses) || !data.statuses.length;
+  const statuses = isV1
+    ? DEFAULT_STATUSES.map(s => ({...s}))
+    : data.statuses.map((s, i) => ({
+        id: String(s.id || ("st" + i)),
+        name: String(s.name || ("状态" + (i+1))),
+        color: PALETTE[s.color] ? s.color : "muted"
+      }));
+  const ids = new Set(statuses.map(s => s.id));
+  const fixStatus = st => ids.has(st) ? st
+    : (V1_STATUS_MAP[st] && ids.has(V1_STATUS_MAP[st]) ? V1_STATUS_MAP[st] : statuses[0].id);
+  const proj = data.project || {};
+  return {
+    meta: {app:"prompt-workshop", version:2},
+    project: {
+      name: String(proj.name || ""),
+      subtitle: String(proj.subtitle || ""),
+      prefix: String(proj.prefix || "")
+    },
+    statuses,
+    styleBlockCN: String(data.styleBlockCN || ""),
+    styleBlockEN: String(data.styleBlockEN || ""),
+    entries: data.entries.map(en => ({
+      id: en.id || uid(),
+      title: en.title || "未命名",
+      note: en.note || "",
+      tags: Array.isArray(en.tags) ? en.tags.map(String).filter(Boolean) : [],
+      versions: (en.versions || []).map((v, i) => ({
+        v: v.v ?? i+1,
+        cn: v.cn || "", en: v.en || "", params: v.params || "", log: v.log || "",
+        status: fixStatus(v.status),
+        // v1 旧库的风格块是直接插进正文的，默认关掉拼接避免复制时重复
+        useStyle: typeof v.useStyle === "boolean" ? v.useStyle : false,
+        images: Array.isArray(v.images) ? v.images : [],
+        date: v.date || ""
+      }))
+    }))
+  };
+}
+
+/* ================= 头部 / 视图切换 ================= */
+function renderHeader(){
+  const p = state.project;
+  $("#projLabel").textContent = p.name ? p.name + (p.subtitle ? " · " + p.subtitle : "") : "未设置项目 · 点「设置」";
+  document.title = (p.name ? p.name + " · " : "") + "提示词工坊";
+  $("#viewSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
+}
+$("#viewSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-view]");
+  if(!b) return;
+  view = b.dataset.view; render();
+});
+
+/* ================= 侧栏 ================= */
+function entryMatches(entry, term){
+  if(!term) return true;
+  const t = term.toLowerCase();
+  if(entry.title.toLowerCase().includes(t) || (entry.note||"").toLowerCase().includes(t)) return true;
+  if(entry.tags.some(tag => tag.toLowerCase().includes(t))) return true;
+  return entry.versions.some(v => (v.cn+v.en+v.params+v.log).toLowerCase().includes(t));
+}
+function firstHit(entry, term){
+  const t = term.toLowerCase();
+  for(const v of entry.versions){
+    for(const field of [v.cn, v.en, v.params, v.log]){
+      const idx = field.toLowerCase().indexOf(t);
+      if(idx >= 0){
+        const s = Math.max(0, idx-10);
+        return "…"+field.slice(s, idx+term.length+18)+"…";
+      }
+    }
+  }
+  return "";
+}
+function renderStatusFilter(){
+  const sel = $("#statusFilter");
+  if(statusFilter !== "all" && !state.statuses.some(s => s.id === statusFilter)) statusFilter = "all";
+  sel.innerHTML = '<option value="all">全部状态</option>' +
+    state.statuses.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+  sel.value = statusFilter;
+}
+let dragSideId = null;
+function renderSidebar(){
+  const list = $("#entryList");
+  const filtered = state.entries.filter(e =>
+    entryMatches(e, searchTerm) && (statusFilter === "all" || latestStatusId(e) === statusFilter));
+  if(!filtered.length){
+    list.innerHTML = '<div style="color:var(--muted);text-align:center;padding:26px 10px;font-size:12.5px">' +
+      (searchTerm || statusFilter !== "all" ? "没有匹配的条目" : "还没有条目") + '</div>';
+    return;
+  }
+  const canDrag = !searchTerm && statusFilter === "all";
+  list.innerHTML = filtered.map(e => {
+    const st = stById(latestStatusId(e));
+    const hit = searchTerm ? firstHit(e, searchTerm) : "";
+    const tags = e.tags.length ? ` · ${esc(e.tags.join(" / "))}` : "";
+    return `<div class="entry-item ${e.id===activeEntryId?'active':''}" data-id="${e.id}" ${canDrag?'draggable="true"':''}>
+      <div class="eid">${esc(e.title)}</div>
+      <div class="emeta">${chipHTML(st)}<span>${e.versions.length} 版${tags}</span></div>
+      ${hit?`<div class="search-hit">${esc(hit)}</div>`:""}
+    </div>`;
+  }).join("");
+  list.querySelectorAll(".entry-item").forEach(el => {
+    el.onclick = () => openEntry(el.dataset.id);
+    if(!canDrag) return;
+    el.addEventListener("dragstart", e => {
+      dragSideId = el.dataset.id;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", "side:" + el.dataset.id);
+    });
+    el.addEventListener("dragover", e => {
+      if(dragSideId && dragSideId !== el.dataset.id){ e.preventDefault(); el.classList.add("dragover"); }
+    });
+    el.addEventListener("dragleave", () => el.classList.remove("dragover"));
+    el.addEventListener("drop", e => {
+      e.preventDefault(); el.classList.remove("dragover");
+      const from = state.entries.findIndex(x => x.id === dragSideId);
+      const to = state.entries.findIndex(x => x.id === el.dataset.id);
+      dragSideId = null;
+      if(from < 0 || to < 0 || from === to) return;
+      const [it] = state.entries.splice(from, 1);
+      state.entries.splice(to, 0, it);
+      markDirty(); renderSidebar();
+    });
+    el.addEventListener("dragend", () => { dragSideId = null; });
+  });
+}
+$("#statusFilter").addEventListener("change", e => { statusFilter = e.target.value; renderSidebar(); });
+
+function openEntry(id){
+  activeEntryId = id; compareSel = [];
+  const e = getEntry(id);
+  expandedVers = new Set(e && e.versions.length ? [id + "|" + (e.versions.length-1)] : []);
+  view = "list"; render();
+}
+
+/* ================= 主区：列表视图 ================= */
+function verKey(entryId, vi){ return entryId + "|" + vi; }
+
+function renderContent(){
+  const c = $("#content");
+  const entry = getEntry(activeEntryId);
+  if(!entry){
+    const glyph = state.project.name || "工坊";
+    c.innerHTML = `<div class="empty">
+      <div class="zi">${esc(glyph)}</div>
+      <p>左侧「＋ 新建条目」开始。一个条目对应一个镜头 / 一次生成任务，条目下逐版记录提示词的演进。</p>
+      <p style="font-size:12.5px">版本默认折叠，点击展开编辑；勾选任意两版「对比」看逐词差异；图片可以点选、粘贴（Ctrl+V）或直接拖进版本卡。顶部可切到「看板」拖卡片改状态、「画廊」按图反查提示词。</p>
+      <p style="font-size:12.5px">数据会自动暂存在本浏览器里，但真正落盘靠右上角「保存」（Ctrl+S）写入 JSON 库文件——库文件跟着项目文件夹走，换电脑不散。</p>
+    </div>`;
+    return;
+  }
+
+  let html = `
+    <div class="entry-head">
+      <input class="title" value="${esc(entry.title)}" data-act="title" aria-label="条目标题">
+      <button class="primary" data-act="newver">＋ 新版本</button>
+      <button data-act="dupver" title="复制最新一版内容作为新版本起点（快捷键 N）">基于最新版新建</button>
+      <button class="danger ghost" data-act="delentry">删除条目</button>
+    </div>
+    <div class="entry-note"><input value="${esc(entry.note||"")}" placeholder="备注：这条镜头的意图、场次信息…" data-act="note" aria-label="条目备注"></div>
+    <div class="entry-note"><input value="${esc(entry.tags.join(", "))}" placeholder="标签(用逗号分隔)：场次、角色、用途…" data-act="tags" aria-label="条目标签"></div>
+  `;
+
+  // 对比面板
+  if(compareSel.length === 2){
+    const [a, b] = compareSel.map(k => {
+      const [eid, vi] = k.split("|");
+      const en = getEntry(eid);
+      return en ? {entry:en, ver:en.versions[+vi], vi:+vi} : null;
+    });
+    if(a && b && a.ver && b.ver){
+      const old = a.vi <= b.vi ? a : b;
+      const neu = a.vi <= b.vi ? b : a;
+      html += `<div id="diffPanel">
+        <div class="dp-head"><b>批 注 对 比</b>
+          <span style="color:var(--muted);font-size:12.5px">v${old.ver.v} → v${neu.ver.v}</span>
+          <span class="diff-legend">　<del>朱笔删</del>　<ins>墨笔增</ins></span>
+          <div class="spacer"></div>
+          <button class="ghost" data-act="closediff">收起</button>
+        </div>
+        <div class="dp-body">
+          <div class="diff-sec"><div class="dlabel">中文提示词</div>${renderDiffHTML(old.ver.cn, neu.ver.cn)}</div>
+          <div class="diff-sec"><div class="dlabel">英文提示词</div>${renderDiffHTML(old.ver.en, neu.ver.en)}</div>
+          <div class="diff-sec"><div class="dlabel">参数</div>${renderDiffHTML(old.ver.params, neu.ver.params)}</div>
+        </div>
+      </div>`;
+    }
+  }
+
+  if(!entry.versions.length){
+    html += `<div class="empty"><p>这个条目还没有版本，点上方「＋ 新版本」写第一版提示词。</p></div>`;
+  }
+
+  // 版本（新在上）：默认折叠行，展开为编辑卡
+  for(let i = entry.versions.length-1; i >= 0; i--){
+    const v = entry.versions[i];
+    const key = verKey(entry.id, i);
+    const checked = compareSel.includes(key);
+    const st = stById(v.status);
+    if(!expandedVers.has(key)){
+      html += `<div class="vrow ${checked?'compare-on':''}" data-act="rowtoggle" data-vi="${i}">
+        <span class="vnum">v${v.v}</span>
+        ${chipHTML(st)}
+        <span class="vdate">${esc(v.date)}</span>
+        <span class="vlog">${esc(v.log) || "（无变更说明）"}</span>
+        ${v.images.slice(0,3).map(src=>`<img class="mini" src="${src}" alt="缩略图" data-act="zoom">`).join("")}
+        ${v.images.length>3?`<span class="vdate">+${v.images.length-3} 图</span>`:""}
+        <label class="cmp"><input type="checkbox" data-act="cmp" data-key="${key}" ${checked?"checked":""}> 对比</label>
+        <button class="ghost" data-act="expand" data-vi="${i}">展开</button>
+      </div>`;
+      continue;
+    }
+    html += `<div class="vcard ${checked?'compare-on':''}" data-vi="${i}">
+      <div class="vhead">
+        <span class="vnum">v${v.v}</span>
+        <select data-act="status" data-vi="${i}" aria-label="状态">
+          ${state.statuses.map(s=>`<option value="${esc(s.id)}" ${v.status===s.id?"selected":""}>${esc(s.name)}</option>`).join("")}
+        </select>
+        ${chipHTML(st)}
+        <span class="vdate">${esc(v.date)}</span>
+        <label class="cmp" title="勾选后，复制中/英会自动在正文后拼接对应语言的风格块"><input type="checkbox" data-act="usestyle" data-vi="${i}" ${v.useStyle?"checked":""}> 风格块</label>
+        <div class="spacer"></div>
+        <label class="cmp"><input type="checkbox" data-act="cmp" data-key="${key}" ${checked?"checked":""}> 对比</label>
+        <button class="ghost" data-act="copycn" data-vi="${i}" title="${v.useStyle?"复制中文（自动拼接风格块）":"复制中文"}">复制中</button>
+        <button class="ghost" data-act="copyen" data-vi="${i}" title="${v.useStyle?"复制英文（自动拼接风格块）":"复制英文"}">复制英</button>
+        <button class="ghost danger" data-act="delver" data-vi="${i}">删除</button>
+        <button class="ghost" data-act="collapse" data-vi="${i}">收起</button>
+      </div>
+      <div class="vbody">
+        <div class="field">
+          <div class="flabel"><span>变更说明</span></div>
+          <input type="text" value="${esc(v.log)}" placeholder="这一版改了什么、为什么改…" data-act="log" data-vi="${i}">
+        </div>
+        <div class="row2">
+          <div class="field">
+            <div class="flabel"><span>中文提示词（正文 / 变量区）</span></div>
+            <textarea rows="5" data-act="cn" data-vi="${i}" placeholder="中文提示词…">${esc(v.cn)}</textarea>
+          </div>
+          <div class="field">
+            <div class="flabel"><span>英文提示词（正文 / 变量区）</span></div>
+            <textarea rows="5" data-act="en" data-vi="${i}" placeholder="English prompt…">${esc(v.en)}</textarea>
+          </div>
+        </div>
+        <div class="field">
+          <div class="flabel"><span>参数（seed / sref / oref / 模型 / 比例…）</span></div>
+          <input type="text" value="${esc(v.params)}" placeholder="例：MJ v7 · seed 12345 · --ar 21:9 · sref xxxx" data-act="params" data-vi="${i}" style="font-family:var(--mono)">
+        </div>
+        <div class="field">
+          <div class="flabel"><span>对应产出图（${v.images.length}）· 支持拖入 / 粘贴截图</span></div>
+          <div class="imgrow">
+            ${v.images.map((src,ii)=>`<div class="thumb"><img src="${src}" alt="产出图 ${ii+1}" data-act="zoom"><button class="rm" data-act="rmimg" data-vi="${i}" data-ii="${ii}" title="移除">×</button></div>`).join("")}
+            <button class="imgadd" data-act="addimg" data-vi="${i}">＋ 添加图片<br>（可拖入 / 粘贴）</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+  c.innerHTML = html;
+  bindContent(entry);
+}
+
+function bindContent(entry){
+  const c = $("#content");
+  c.querySelectorAll("[data-act]").forEach(el => {
+    const act = el.dataset.act, vi = +el.dataset.vi;
+    const v = entry.versions[vi];
+    switch(act){
+      case "title": el.onchange = () => { entry.title = el.value.trim()||"未命名"; markDirty(); renderSidebar(); }; break;
+      case "note": el.onchange = () => { entry.note = el.value; markDirty(); }; break;
+      case "tags": el.onchange = () => {
+        entry.tags = el.value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);
+        markDirty(); renderSidebar();
+      }; break;
+      case "newver": el.onclick = () => addVersion(entry, false); break;
+      case "dupver": el.onclick = () => addVersion(entry, true); break;
+      case "delentry": el.onclick = () => deleteEntry(entry); break;
+      case "status": el.onchange = () => { v.status = el.value; markDirty(); render(); }; break;
+      case "usestyle": el.onchange = () => { v.useStyle = el.checked; markDirty(); }; break;
+      case "log": el.onchange = () => { v.log = el.value; markDirty(); }; break;
+      case "cn": el.onchange = () => { v.cn = el.value; markDirty(); }; break;
+      case "en": el.onchange = () => { v.en = el.value; markDirty(); }; break;
+      case "params": el.onchange = () => { v.params = el.value; markDirty(); }; break;
+      case "copycn": el.onclick = () => copyText(assemble(v, "cn")); break;
+      case "copyen": el.onclick = () => copyText(assemble(v, "en")); break;
+      case "delver": el.onclick = () => deleteVersion(entry, vi); break;
+      case "cmp": el.onchange = () => {
+        const key = el.dataset.key;
+        if(el.checked){ compareSel.push(key); if(compareSel.length>2) compareSel.shift(); }
+        else compareSel = compareSel.filter(k=>k!==key);
+        render();
+      }; break;
+      case "closediff": el.onclick = () => { compareSel=[]; render(); }; break;
+      case "rowtoggle": el.onclick = e => {
+        if(e.target.closest("input,button,label,select,img")) return;
+        expandedVers.add(verKey(entry.id, +el.dataset.vi)); render();
+      }; break;
+      case "expand": el.onclick = () => { expandedVers.add(verKey(entry.id, vi)); render(); }; break;
+      case "collapse": el.onclick = () => { expandedVers.delete(verKey(entry.id, vi)); render(); }; break;
+      case "addimg": el.onclick = () => { pendingImgTarget = {entryId: entry.id, verIdx: vi}; $("#fileImg").click(); }; break;
+      case "rmimg": el.onclick = () => {
+        const ii = +el.dataset.ii;
+        const removed = v.images.splice(ii, 1)[0];
+        markDirty(); render();
+        toastUndo("已移除图片", () => { v.images.splice(ii, 0, removed); markDirty(); render(); });
+      }; break;
+      case "zoom": el.onclick = e => { e.stopPropagation(); $("#lightbox img").src = el.src; $("#lightbox").classList.add("open"); }; break;
+    }
+  });
+  // 图片文件拖入展开的版本卡
+  c.querySelectorAll(".vcard").forEach(card => {
+    card.addEventListener("dragover", e => {
+      if([...e.dataTransfer.types].includes("Files")){ e.preventDefault(); card.classList.add("dropping"); }
+    });
+    card.addEventListener("dragleave", e => {
+      if(!card.contains(e.relatedTarget)) card.classList.remove("dropping");
+    });
+    card.addEventListener("drop", e => {
+      const files = [...(e.dataTransfer.files||[])].filter(f=>f.type.startsWith("image/"));
+      card.classList.remove("dropping");
+      if(!files.length) return;
+      e.preventDefault();
+      addImagesTo(entry.id, +card.dataset.vi, files);
+    });
+  });
+}
+
+function addVersion(entry, dupLatest){
+  const last = latestVer(entry);
+  const nextV = last ? last.v + 1 : 1;
+  entry.versions.push({
+    v: nextV,
+    cn: dupLatest && last ? last.cn : "",
+    en: dupLatest && last ? last.en : "",
+    params: dupLatest && last ? last.params : "",
+    log: "", status: state.statuses[0].id,
+    useStyle: last ? last.useStyle : true,
+    images: [], date: today()
+  });
+  expandedVers.add(verKey(entry.id, entry.versions.length-1));
+  markDirty(); render();
+  toast(dupLatest && last ? `已基于 v${last.v} 创建 v${nextV}` : `已创建 v${nextV}`);
+}
+
+function deleteVersion(entry, vi){
+  const removed = entry.versions.splice(vi, 1)[0];
+  compareSel = [];
+  expandedVers = new Set(entry.versions.length ? [verKey(entry.id, entry.versions.length-1)] : []);
+  markDirty(); render();
+  toastUndo(`已删除 v${removed.v}`, () => {
+    entry.versions.splice(vi, 0, removed);
+    markDirty(); render();
+  });
+}
+
+function deleteEntry(entry){
+  const idx = state.entries.findIndex(x => x.id === entry.id);
+  if(idx < 0) return;
+  state.entries.splice(idx, 1);
+  activeEntryId = state.entries.length ? state.entries[Math.min(idx, state.entries.length-1)].id : null;
+  compareSel = []; markDirty(); render();
+  toastUndo(`已删除条目「${entry.title}」`, () => {
+    state.entries.splice(idx, 0, entry);
+    activeEntryId = entry.id;
+    markDirty(); render();
+  });
+}
+
+/* 复制：正文 + （可选）风格块 */
+function assemble(v, lang){
+  const txt = lang === "cn" ? v.cn : v.en;
+  const block = lang === "cn" ? state.styleBlockCN : state.styleBlockEN;
+  if(v.useStyle && block.trim()){
+    const sep = txt.trim() ? (txt.endsWith("\n") ? "" : "\n") : "";
+    return txt + sep + block;
+  }
+  return txt;
+}
+function copyText(t){
+  if(!t){ toast("内容为空"); return; }
+  const done = () => toast("已复制");
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done).catch(()=>fallbackCopy(t, done));
+  } else fallbackCopy(t, done);
+}
+function fallbackCopy(t, done){
+  const ta = document.createElement("textarea");
+  ta.value = t; document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); done(); }catch(e){ toast("复制失败，请手动选择"); }
+  document.body.removeChild(ta);
+}
+
+/* ================= 主区：看板视图 ================= */
+function latestThumb(e){
+  for(let i = e.versions.length-1; i >= 0; i--){
+    if(e.versions[i].images.length) return e.versions[i].images[0];
+  }
+  return null;
+}
+function renderKanban(){
+  const c = $("#content");
+  const visible = state.entries.filter(e => entryMatches(e, searchTerm));
+  let html = '<div class="kb-hint">拖拽卡片到另一列 = 修改状态（作用于最新版本）；点击卡片进入编辑。</div><div id="kanban">';
+  for(const st of state.statuses){
+    const cards = visible.filter(e => latestStatusId(e) === st.id);
+    html += `<div class="kb-col" data-st="${esc(st.id)}">
+      <div class="kb-head">${chipHTML(st)}<span class="kb-count">${cards.length}</span></div>
+      <div class="kb-cards">` +
+      cards.map(e => {
+        const img = latestThumb(e);
+        return `<div class="kb-card" draggable="true" data-id="${e.id}">
+          <div class="kc-title">${esc(e.title)}</div>
+          <div class="kc-meta">${e.versions.length} 版${e.tags.length?` · ${esc(e.tags.join(" / "))}`:""}</div>
+          ${img?`<img src="${img}" alt="">`:""}
+        </div>`;
+      }).join("") +
+      `</div></div>`;
+  }
+  html += "</div>";
+  c.innerHTML = html;
+
+  c.querySelectorAll(".kb-card").forEach(el => {
+    el.addEventListener("dragstart", e => {
+      e.dataTransfer.setData("text/plain", "kb:" + el.dataset.id);
+      e.dataTransfer.effectAllowed = "move";
+    });
+    el.addEventListener("click", () => openEntry(el.dataset.id));
+  });
+  c.querySelectorAll(".kb-col").forEach(col => {
+    col.addEventListener("dragover", e => {
+      if([...e.dataTransfer.types].includes("text/plain")){ e.preventDefault(); col.classList.add("dropping"); }
+    });
+    col.addEventListener("dragleave", e => {
+      if(!col.contains(e.relatedTarget)) col.classList.remove("dropping");
+    });
+    col.addEventListener("drop", e => {
+      e.preventDefault(); col.classList.remove("dropping");
+      const d = e.dataTransfer.getData("text/plain");
+      if(!d.startsWith("kb:")) return;
+      const entry = getEntry(d.slice(3));
+      if(!entry) return;
+      if(!entry.versions.length){ toast("该条目还没有版本，先建一版再流转状态"); return; }
+      const last = latestVer(entry);
+      if(last.status !== col.dataset.st){ last.status = col.dataset.st; markDirty(); }
+      renderKanban();
+    });
+  });
+}
+
+/* ================= 主区：画廊视图 ================= */
+function renderGallery(){
+  const c = $("#content");
+  const cards = [];
+  for(const e of state.entries){
+    if(!entryMatches(e, searchTerm)) continue;
+    e.versions.forEach((v, vi) => {
+      v.images.forEach(src => cards.push({src, e, v, vi}));
+    });
+  }
+  if(!cards.length){
+    c.innerHTML = '<div class="empty"><p>还没有挂图。在列表视图给版本添加产出图后，这里会按图片汇总，方便「看图反查提示词」。</p></div>';
+    return;
+  }
+  c.innerHTML = '<div id="gallery">' + cards.map((x, i) => `
+    <div class="g-card" data-i="${i}" title="点击打开对应条目与版本">
+      <img src="${x.src}" alt="${esc(x.e.title)} v${x.v.v}">
+      <div class="g-meta"><span>${esc(x.e.title)}</span><span style="color:var(--water)">v${x.v.v}</span>${chipHTML(stById(x.v.status))}</div>
+    </div>`).join("") + '</div>';
+  c.querySelectorAll(".g-card").forEach(el => {
+    el.onclick = () => {
+      const x = cards[+el.dataset.i];
+      activeEntryId = x.e.id; compareSel = [];
+      expandedVers = new Set([verKey(x.e.id, x.vi)]);
+      view = "list"; render();
+    };
+  });
+}
+
+/* ================= 图片：压缩为缩略图 base64 ================= */
+function fileToThumb(file){
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const MAX = 640;
+      let {width:w, height:h} = img;
+      if(w > MAX || h > MAX){ const r = MAX/Math.max(w,h); w = Math.round(w*r); h = Math.round(h*r); }
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      cv.getContext("2d").drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(cv.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("图片读取失败")); };
+    img.src = url;
+  });
+}
+async function addImagesTo(entryId, verIdx, files){
+  const entry = getEntry(entryId); if(!entry) return;
+  const v = entry.versions[verIdx]; if(!v) return;
+  for(const f of files){
+    if(!f.type.startsWith("image/")) continue;
+    try{ v.images.push(await fileToThumb(f)); }catch(e){ toast("有一张图片读取失败"); }
+  }
+  markDirty(); render(); toast("图片已添加（存为缩略图）");
+}
+$("#fileImg").addEventListener("change", e => {
+  if(pendingImgTarget && e.target.files.length){
+    addImagesTo(pendingImgTarget.entryId, pendingImgTarget.verIdx, [...e.target.files]);
+  }
+  e.target.value = ""; pendingImgTarget = null;
+});
+// 粘贴截图：粘贴到某个展开的版本卡内 → 挂到该版本
+document.addEventListener("paste", e => {
+  const items = e.clipboardData && e.clipboardData.items;
+  if(!items) return;
+  const imgs = [...items].filter(i=>i.type.startsWith("image/")).map(i=>i.getAsFile()).filter(Boolean);
+  if(!imgs.length) return;
+  const card = e.target.closest ? e.target.closest(".vcard") : null;
+  const entry = getEntry(activeEntryId);
+  if(card && entry){
+    e.preventDefault();
+    addImagesTo(entry.id, +card.dataset.vi, imgs);
+  }
+});
+
+/* ================= 打开 / 保存库文件 ================= */
+const FS_OK = typeof window.showOpenFilePicker === "function" && typeof window.showSaveFilePicker === "function";
+const FILE_TYPES = [{description: "提示词库 JSON", accept: {"application/json": [".json"]}}];
+
+function exportName(){
+  const d = new Date();
+  const ymd = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+  const name = state.project.name.replace(/[\\/:*?"<>|]/g, "");
+  return `${name ? name + "_" : ""}提示词库_${ymd}.json`;
+}
+function downloadJSON(json){
+  const blob = new Blob([json], {type:"application/json"});
+  const a = document.createElement("a");
+  a.download = exportName();
+  a.href = URL.createObjectURL(blob);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+}
+function loadLibraryText(text){
+  try{
+    state = normalizeLibrary(JSON.parse(text));
+    activeEntryId = state.entries.length ? state.entries[0].id : null;
+    compareSel = []; statusFilter = "all";
+    expandedVers = new Set();
+    if(activeEntryId){
+      const e0 = getEntry(activeEntryId);
+      if(e0.versions.length) expandedVers.add(verKey(activeEntryId, e0.versions.length-1));
+    }
+    clearDirty(); render();
+    toast(`已载入 ${state.entries.length} 个条目`);
+    return true;
+  }catch(err){
+    alert("载入失败：不是有效的库文件。\n" + err.message);
+    return false;
+  }
+}
+$("#btnOpen").onclick = async () => {
+  if(dirty && !confirm("当前有未保存到文件的更改，打开新库会覆盖它们。继续？")) return;
+  if(FS_OK){
+    try{
+      const [h] = await window.showOpenFilePicker({types: FILE_TYPES});
+      const f = await h.getFile();
+      if(loadLibraryText(await f.text())) fileHandle = h;
+      return;
+    }catch(e){
+      if(e && e.name === "AbortError") return;
+      /* 拾取器不可用时退化到 input */
+    }
+  }
+  $("#fileImport").click();
+};
+$("#fileImport").addEventListener("change", e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = () => { if(loadLibraryText(r.result)) fileHandle = null; };
+  r.readAsText(f);
+});
+async function saveLibrary(){
+  const json = JSON.stringify(state, null, 2);
+  if(FS_OK){
+    try{
+      if(!fileHandle) fileHandle = await window.showSaveFilePicker({suggestedName: exportName(), types: FILE_TYPES});
+      const w = await fileHandle.createWritable();
+      await w.write(json); await w.close();
+      clearDirty(); toast("已保存到 " + fileHandle.name);
+      return;
+    }catch(e){
+      if(e && e.name === "AbortError") return;
+      fileHandle = null; /* 句柄失效或拾取器不可用，退化到下载 */
+    }
+  }
+  downloadJSON(json);
+  clearDirty(); toast("已导出库文件（浏览器下载）");
+}
+$("#btnSave").onclick = saveLibrary;
+
+/* ================= 新建条目 / 搜索 ================= */
+$("#btnNewEntry").onclick = () => {
+  const title = prompt("条目编号 / 名称（例：S01_C03）", state.project.prefix || "");
+  if(title === null) return;
+  const entry = { id: uid(), title: title.trim()||"未命名", note:"", tags:[], versions: [] };
+  state.entries.unshift(entry);
+  activeEntryId = entry.id; compareSel = []; expandedVers = new Set();
+  addVersion(entry, false); // 自动带出 v1（内部会 markDirty + render）
+};
+$("#search").addEventListener("input", e => {
+  searchTerm = e.target.value.trim();
+  if(view === "list") renderSidebar(); else render();
+});
+
+/* ================= 快速对比 ================= */
+$("#btnQuickDiff").onclick = () => $("#quickDiffOverlay").classList.add("open");
+$("#qdClose").onclick = () => $("#quickDiffOverlay").classList.remove("open");
+$("#qdRun").onclick = () => {
+  $("#qdOut").innerHTML = '<div class="diff-sec"><div class="dlabel">差异结果</div>' + renderDiffHTML($("#qdA").value, $("#qdB").value) + "</div>";
+};
+
+/* ================= 风格块 ================= */
+$("#btnStyle").onclick = () => {
+  $("#styleCN").value = state.styleBlockCN;
+  $("#styleEN").value = state.styleBlockEN;
+  $("#styleOverlay").classList.add("open");
+};
+$("#styleSave").onclick = () => {
+  state.styleBlockCN = $("#styleCN").value;
+  state.styleBlockEN = $("#styleEN").value;
+  markDirty(); $("#styleOverlay").classList.remove("open"); toast("风格块已保存");
+};
+
+/* ================= 项目设置 ================= */
+let stDraft = [];
+function renderStRows(){
+  $("#stRows").innerHTML = stDraft.map((s, i) => `<div class="st-row">
+    <input type="text" value="${esc(s.name)}" data-i="${i}" placeholder="状态名" aria-label="状态名">
+    <select data-i="${i}" aria-label="状态颜色">
+      ${Object.keys(PALETTE).map(k=>`<option value="${k}" ${s.color===k?"selected":""}>${PALETTE_NAMES[k]}</option>`).join("")}
+    </select>
+    <button class="ghost danger" data-i="${i}" title="删除状态">×</button>
+  </div>`).join("");
+  $("#stRows").querySelectorAll("input").forEach(el => {
+    el.onchange = () => { stDraft[+el.dataset.i].name = el.value; };
+  });
+  $("#stRows").querySelectorAll("select").forEach(el => {
+    el.onchange = () => { stDraft[+el.dataset.i].color = el.value; };
+  });
+  $("#stRows").querySelectorAll("button").forEach(el => {
+    el.onclick = () => {
+      if(stDraft.length <= 1){ toast("至少保留一个状态"); return; }
+      stDraft.splice(+el.dataset.i, 1); renderStRows();
+    };
+  });
+}
+$("#btnSettings").onclick = () => {
+  $("#setName").value = state.project.name;
+  $("#setSub").value = state.project.subtitle;
+  $("#setPrefix").value = state.project.prefix;
+  stDraft = state.statuses.map(s => ({...s}));
+  renderStRows();
+  $("#settingsOverlay").classList.add("open");
+};
+$("#stAdd").onclick = () => {
+  if(stDraft.length >= 8){ toast("最多 8 个状态"); return; }
+  stDraft.push({id: "st" + uid(), name: "", color: "gold"});
+  renderStRows();
+};
+$("#setCancel").onclick = () => $("#settingsOverlay").classList.remove("open");
+$("#setSave").onclick = () => {
+  state.project = {
+    name: $("#setName").value.trim(),
+    subtitle: $("#setSub").value.trim(),
+    prefix: $("#setPrefix").value.trim()
+  };
+  stDraft.forEach((s, i) => { s.name = s.name.trim() || ("状态" + (i+1)); });
+  const ids = new Set(stDraft.map(s => s.id));
+  state.entries.forEach(e => e.versions.forEach(v => { if(!ids.has(v.status)) v.status = stDraft[0].id; }));
+  if(!ids.has(statusFilter)) statusFilter = "all";
+  state.statuses = stDraft.map(s => ({...s}));
+  markDirty(); $("#settingsOverlay").classList.remove("open"); render(); toast("设置已保存");
+};
+$("#btnExportCopy").onclick = () => { downloadJSON(JSON.stringify(state, null, 2)); toast("已导出副本"); };
+$("#btnReset").onclick = () => {
+  if(!confirm("清空当前库并新建空库？未保存到文件的内容将丢失。")) return;
+  state = freshState(); fileHandle = null;
+  activeEntryId = null; compareSel = []; expandedVers = new Set();
+  statusFilter = "all"; searchTerm = ""; $("#search").value = "";
+  storageClear(); clearDirty();
+  $("#settingsOverlay").classList.remove("open"); render(); toast("已新建空库");
+};
+
+/* ================= 弹窗通用 / 快捷键 ================= */
+document.querySelectorAll(".overlay").forEach(ov => {
+  ov.addEventListener("click", e => { if(e.target === ov) ov.classList.remove("open"); });
+});
+document.addEventListener("keydown", e => {
+  if((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "s" || e.key === "S")){
+    e.preventDefault(); saveLibrary(); return;
+  }
+  if(e.key === "Escape"){
+    document.querySelectorAll(".overlay.open").forEach(o=>o.classList.remove("open"));
+    return;
+  }
+  const a = document.activeElement, tag = a ? a.tagName : "";
+  if(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if((e.key === "n" || e.key === "N") && view === "list"){
+    const en = getEntry(activeEntryId);
+    if(en) addVersion(en, true);
+  }
+});
+
+/* ================= 渲染入口 ================= */
+function render(){
+  renderHeader();
+  const sidebar = $("#sidebar");
+  if(view === "list"){
+    sidebar.style.display = "";
+    renderStatusFilter(); renderSidebar(); renderContent();
+  } else {
+    sidebar.style.display = "none";
+    if(view === "kanban") renderKanban(); else renderGallery();
+  }
+}
+
+(async function init(){
+  try{
+    const saved = await storageGet();
+    if(saved && saved.json){
+      state = normalizeLibrary(JSON.parse(saved.json));
+      if(saved.dirty){ dirty = true; $("#dirtyDot").classList.add("on"); }
+      if(state.entries.length || state.project.name){
+        toast("已恢复本地暂存（跨设备请「保存」为库文件携带）");
+      }
+    }
+  }catch(e){ /* 暂存损坏则从空库开始 */ }
+  activeEntryId = state.entries.length ? state.entries[0].id : null;
+  if(activeEntryId){
+    const e0 = getEntry(activeEntryId);
+    if(e0.versions.length) expandedVers.add(verKey(activeEntryId, e0.versions.length-1));
+  }
+  render();
+})();
+</script>
+</body>
+</html>
